@@ -29,24 +29,30 @@ public class MetadataApiDelegateHandler implements MetadataApiDelegate {
   private final VersionProvider versionProvider;
   private final Integer maxUploadBytes;
   private final Integer maxRequestsPerMinute;
+  private final Integer maxConcurrentValidations;
 
   public MetadataApiDelegateHandler(
       VersionProvider versionProvider,
       @Value("${gtfs.validator.limits.max-upload-bytes:#{null}}") Integer maxUploadBytes,
       @Value("${gtfs.validator.limits.max-requests-per-minute:#{null}}")
-          Integer maxRequestsPerMinute) {
+          Integer maxRequestsPerMinute,
+      ValidationConcurrencyLimiter concurrencyLimiter) {
     this.versionProvider = versionProvider;
     this.maxUploadBytes = maxUploadBytes;
     this.maxRequestsPerMinute = maxRequestsPerMinute;
+    this.maxConcurrentValidations = concurrencyLimiter.getMaxConcurrentValidations();
   }
 
   @Override
   public ResponseEntity<ServiceMetadata> getMetadata() {
     ServiceMetadata metadata = new ServiceMetadata(versionProvider.getValidatorVersion());
-    if (maxUploadBytes != null || maxRequestsPerMinute != null) {
+    if (maxUploadBytes != null
+        || maxRequestsPerMinute != null
+        || maxConcurrentValidations != null) {
       ServiceMetadataLimits limits = new ServiceMetadataLimits();
       limits.setMaxUploadBytes(maxUploadBytes);
       limits.setMaxRequestsPerMinute(maxRequestsPerMinute);
+      limits.setMaxConcurrentValidations(maxConcurrentValidations);
       metadata.setLimits(limits);
     }
     return ResponseEntity.ok(metadata);

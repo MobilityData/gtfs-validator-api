@@ -47,7 +47,8 @@ paths:
       description: |
         Returns information about the running validator service: the
         validator version, build timestamp, supported GTFS feature list,
-        and any configurable limits (max upload size, rate-limit ceiling).
+        and any configurable limits (max upload size, rate-limit ceiling,
+        concurrent validations).
         No authentication required.
       responses:
         '200':
@@ -184,6 +185,12 @@ components:
             maxRequestsPerMinute:
               type: integer
               description: Rate-limit ceiling (requests per minute per IP).
+            maxConcurrentValidations:
+              type: integer
+              description: |
+                Maximum number of validations the service runs at the same time.
+                While all of them are busy, validation requests get `429` with a
+                `Retry-After` header.
           additionalProperties: false
       additionalProperties: false
 

@@ -18,6 +18,7 @@ package org.mobilitydata.gtfsvalidator.api.handler;
 import org.mobilitydata.gtfsvalidator.api.model.Error;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
@@ -47,6 +48,14 @@ public class ApiExceptionHandler {
       logger.debug("API error: {}", ex.getMessage());
     }
     return ResponseEntity.status(ex.getStatus()).body(error(ex.getCode(), ex.getMessage()));
+  }
+
+  @ExceptionHandler(RateLimitedException.class)
+  public ResponseEntity<Error> handleRateLimited(RateLimitedException ex) {
+    logger.debug("Rejected validation: {}", ex.getMessage());
+    return ResponseEntity.status(ex.getStatus())
+        .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+        .body(error(ex.getCode(), ex.getMessage()));
   }
 
   @ExceptionHandler(MaxUploadSizeExceededException.class)

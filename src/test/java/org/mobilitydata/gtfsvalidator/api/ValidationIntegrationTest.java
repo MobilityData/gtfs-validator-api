@@ -49,7 +49,7 @@ class ValidationIntegrationTest {
    * Builds a minimal valid GTFS feed as an in-memory ZIP. Generating the fixture at runtime keeps
    * the test self-contained and avoids committing a binary artifact to the repository.
    */
-  private MockMultipartFile demoFeed() throws Exception {
+  static MockMultipartFile demoFeed() throws Exception {
     Map<String, String> files = new LinkedHashMap<>();
     files.put(
         "agency.txt",
