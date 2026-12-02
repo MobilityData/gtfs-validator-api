@@ -26,6 +26,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -41,9 +43,16 @@ class ValidationConcurrencyFilterTest {
     return new MockHttpServletRequest(method, path);
   }
 
-  @Test
-  void rejectsBeforeTheRequestIsHandledWhenAllSlotsAreBusy() throws Exception {
-    MockHttpServletRequest request = request("POST", "/v2/validate-upload");
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/v2/validate",
+        "/v2/validate-upload",
+        "/v2/validate-upload;x=1",
+        "/v2/%76alidate-upload"
+      })
+  void rejectsBeforeTheRequestIsHandledWhenAllSlotsAreBusy(String path) throws Exception {
+    MockHttpServletRequest request = request("POST", path);
     MockHttpServletResponse response = new MockHttpServletResponse();
     FilterChain chain = mock(FilterChain.class);
 

@@ -23,7 +23,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mobilitydata.gtfsvalidator.api.handler.ValidationConcurrencyLimiter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +57,32 @@ class ConcurrencyLimitIntegrationTest {
           .andExpect(status().isTooManyRequests())
           .andExpect(header().string(HttpHeaders.RETRY_AFTER, "7"))
           .andExpect(jsonPath("$.code").value("rate_limited"));
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/v2/validate-upload;x=1", "/v2/%76alidate-upload"})
+  void pathVariantsOfTheUploadEndpointAreLimitedToo(String path) throws Exception {
+    try (ValidationConcurrencyLimiter.Permit busy = limiter.acquire()) {
+      mockMvc
+          .perform(multipart(URI.create(path)).file(demoFeed()).accept(MediaType.APPLICATION_JSON))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(jsonPath("$.code").value("rate_limited"));
+    }
+  }
+
+  @Test
+  void rejectionCarriesCorsHeaders() throws Exception {
+    try (ValidationConcurrencyLimiter.Permit busy = limiter.acquire()) {
+      mockMvc
+          .perform(
+              multipart("/v2/validate-upload")
+                  .file(demoFeed())
+                  .header(HttpHeaders.ORIGIN, "https://example.org")
+                  .accept(MediaType.APPLICATION_JSON))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(
+              header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://example.org"));
     }
   }
 

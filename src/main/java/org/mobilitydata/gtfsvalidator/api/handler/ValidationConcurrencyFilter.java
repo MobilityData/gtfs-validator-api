@@ -27,6 +27,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Takes a validation slot from {@link ValidationConcurrencyLimiter} for each validation request and
@@ -54,7 +55,8 @@ public class ValidationConcurrencyFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    String path = request.getRequestURI().substring(request.getContextPath().length());
+    // Decoded and without ;params, so it matches the same requests the controller does.
+    String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
     return !HttpMethod.POST.matches(request.getMethod()) || !validationPaths.contains(path);
   }
 
