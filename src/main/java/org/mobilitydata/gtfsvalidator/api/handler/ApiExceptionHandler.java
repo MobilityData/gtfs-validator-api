@@ -52,7 +52,7 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(RateLimitedException.class)
   public ResponseEntity<Error> handleRateLimited(RateLimitedException ex) {
-    logger.debug("Rejected validation: {}", ex.getMessage());
+    logger.info("Rejected validation: {}", ex.getMessage());
     return ResponseEntity.status(ex.getStatus())
         .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
         .body(error(ex.getCode(), ex.getMessage()));

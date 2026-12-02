@@ -46,11 +46,9 @@ public class ValidationService {
   private static final String SYSTEM_ERRORS_REPORT_NAME = "system_errors.json";
 
   private final ValidationRunner runner;
-  private final ValidationConcurrencyLimiter limiter;
 
-  public ValidationService(ValidationRunner runner, ValidationConcurrencyLimiter limiter) {
+  public ValidationService(ValidationRunner runner) {
     this.runner = runner;
-    this.limiter = limiter;
   }
 
   /** Holder for the rendered validation reports. */
@@ -72,9 +70,7 @@ public class ValidationService {
       throw new ApiException(
           HttpStatus.BAD_REQUEST, "invalid_url", "Feed URL must be an http(s) URL: " + url);
     }
-    try (ValidationConcurrencyLimiter.Permit permit = limiter.acquire()) {
-      return validate(url, countryCode);
-    }
+    return validate(url, countryCode);
   }
 
   /**
@@ -84,22 +80,19 @@ public class ValidationService {
    * @param countryCode optional ISO 3166-1 alpha-2 country code (may be {@code null}/blank)
    */
   public Reports validateFromUpload(InputStream zipStream, String countryCode) {
-    // Take the slot before copying the upload, so a rejected request doesn't use any disk.
-    try (ValidationConcurrencyLimiter.Permit permit = limiter.acquire()) {
-      Path uploadFile = null;
-      try {
-        uploadFile = Files.createTempFile("gtfs-upload-", ".zip");
-        Files.copy(zipStream, uploadFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        return validate(uploadFile.toUri(), countryCode);
-      } catch (IOException e) {
-        throw new ApiException(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "unprocessable_feed",
-            "Could not read the uploaded feed.",
-            e);
-      } finally {
-        deleteQuietly(uploadFile);
-      }
+    Path uploadFile = null;
+    try {
+      uploadFile = Files.createTempFile("gtfs-upload-", ".zip");
+      Files.copy(zipStream, uploadFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      return validate(uploadFile.toUri(), countryCode);
+    } catch (IOException e) {
+      throw new ApiException(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "unprocessable_feed",
+          "Could not read the uploaded feed.",
+          e);
+    } finally {
+      deleteQuietly(uploadFile);
     }
   }
 
