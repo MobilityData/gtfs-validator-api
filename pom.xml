@@ -173,6 +173,12 @@
             <artifactId>gtfs-validator-model</artifactId>
             <version>${gtfs-validator.version}</version>
         </dependency>
+        <!-- HTTP client used to download validate-by-URL feeds (FeedDownloader).
+             Already pulled in by the validator core; version managed by Spring Boot. -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+        </dependency>
 
         <!-- Test -->
         <dependency>
