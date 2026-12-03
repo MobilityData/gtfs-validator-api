@@ -316,6 +316,8 @@ Key properties (see `src/main/resources/application.properties`):
 | `spring.servlet.multipart.max-file-size` | `-1` (unlimited) | Max upload size; set a concrete value to cap it. |
 | `gtfs.validator.limits.max-upload-bytes` | _(unset)_ | `maxUploadBytes` advertised in `/metadata`. |
 | `gtfs.validator.limits.max-requests-per-minute` | _(unset)_ | `maxRequestsPerMinute` advertised in `/metadata`. |
+| `gtfs.validator.limits.max-concurrent-validations` | _(unset)_ | Max validations running at the same time; further requests get `429`. Advertised in `/metadata`. Unset means no limit. |
+| `gtfs.validator.limits.retry-after-seconds` | `30` | `Retry-After` value sent with that `429`. |
 
 ## Logging
 

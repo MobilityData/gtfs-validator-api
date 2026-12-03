@@ -15,23 +15,39 @@
  */
 package org.mobilitydata.gtfsvalidator.api.handler;
 
+import java.util.List;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.core.Ordered;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 /** Permissive CORS configuration. The API requires no authentication. */
 @Configuration
-public class WebConfig implements WebMvcConfigurer {
+public class WebConfig {
 
-  @Override
-  public void addCorsMappings(CorsRegistry registry) {
-    registry
-        .addMapping("/**")
-        .allowedOriginPatterns("*")
-        .allowedMethods("GET", "POST", "OPTIONS")
-        .allowedHeaders("*")
-        .exposedHeaders("*")
-        .allowCredentials(false)
-        .maxAge(3600);
+  /**
+   * Runs as the first filter so that every response gets the CORS headers, including responses
+   * written by other filters such as the 429 from {@link ValidationConcurrencyFilter}.
+   */
+  @Bean
+  public FilterRegistrationBean<CorsFilter> corsFilter() {
+    CorsConfiguration config = new CorsConfiguration();
+    config.addAllowedOriginPattern("*");
+    config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+    config.addAllowedHeader("*");
+    config.addExposedHeader("*");
+    config.setAllowCredentials(false);
+    config.setMaxAge(3600L);
+
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/**", config);
+
+    FilterRegistrationBean<CorsFilter> registration =
+        new FilterRegistrationBean<>(new CorsFilter(source));
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+    return registration;
   }
 }
