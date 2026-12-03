@@ -18,8 +18,10 @@ package org.mobilitydata.gtfsvalidator.api;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,7 +51,7 @@ class ValidationIntegrationTest {
    * Builds a minimal valid GTFS feed as an in-memory ZIP. Generating the fixture at runtime keeps
    * the test self-contained and avoids committing a binary artifact to the repository.
    */
-  private MockMultipartFile demoFeed() throws Exception {
+  static MockMultipartFile demoFeed() throws Exception {
     Map<String, String> files = new LinkedHashMap<>();
     files.put(
         "agency.txt",
@@ -91,6 +93,18 @@ class ValidationIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
         .andExpect(jsonPath("$.validatorVersion").isNotEmpty());
+  }
+
+  @Test
+  void corsPreflightIsAllowed() throws Exception {
+    mockMvc
+        .perform(
+            options("/v2/validate-upload")
+                .header(HttpHeaders.ORIGIN, "https://example.org")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://example.org"))
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_MAX_AGE, "3600"));
   }
 
   @Test
