@@ -11,3 +11,4 @@
 **/README.md
 **/.openapi-generator-ignore
 **/.openapi-generator/**
+**/RFC3339DateFormat.java
