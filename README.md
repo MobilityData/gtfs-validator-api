@@ -318,6 +318,7 @@ Key properties (see `src/main/resources/application.properties`):
 | `gtfs.validator.limits.max-requests-per-minute` | _(unset)_ | `maxRequestsPerMinute` advertised in `/metadata`. |
 | `gtfs.validator.limits.max-concurrent-validations` | _(unset)_ | Max validations running at the same time; further requests get `429`. Advertised in `/metadata`. Unset means no limit. |
 | `gtfs.validator.limits.retry-after-seconds` | `30` | `Retry-After` value sent with that `429`. |
+| `gtfs.validator.url.allow-private-addresses` | `false` | Let `/validate` download feeds from loopback, private and link-local addresses (including redirects). Keep it off on public deployments; turn it on only to validate feeds hosted on an internal network. |
 
 ## Logging
 
