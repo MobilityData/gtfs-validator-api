@@ -16,11 +16,12 @@
 package org.mobilitydata.gtfsvalidator.api.handler;
 
 import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 
 /**
@@ -48,40 +49,92 @@ class PublicAddressDnsResolver extends SystemDefaultDnsResolver {
     return addresses;
   }
 
-  /** Returns true when {@code address} is a public unicast address. */
+  /**
+   * IPv4 ranges that are not globally reachable, from the IANA IPv4 special-purpose address
+   * registry, plus multicast.
+   */
+  private static final List<Block> NON_PUBLIC_IPV4 =
+      Stream.of(
+              "0.0.0.0/8", // "this network"
+              "10.0.0.0/8", // private
+              "100.64.0.0/10", // carrier-grade NAT
+              "127.0.0.0/8", // loopback
+              "169.254.0.0/16", // link-local, including the cloud metadata endpoint
+              "172.16.0.0/12", // private
+              "192.0.0.0/24", // IETF protocol assignments
+              "192.0.2.0/24", // documentation (TEST-NET-1)
+              "192.88.99.0/24", // deprecated 6to4 relay anycast
+              "192.168.0.0/16", // private
+              "198.18.0.0/15", // benchmarking
+              "198.51.100.0/24", // documentation (TEST-NET-2)
+              "203.0.113.0/24", // documentation (TEST-NET-3)
+              "224.0.0.0/4", // multicast
+              "240.0.0.0/4") // reserved, including the limited broadcast address
+          .map(Block::parse)
+          .toList();
+
+  /** IPv6 global unicast. Every other IPv6 address is refused. */
+  private static final Block GLOBAL_UNICAST_IPV6 = Block.parse("2000::/3");
+
+  /** Ranges inside {@code 2000::/3} that are not globally reachable or embed another address. */
+  private static final List<Block> NON_PUBLIC_IPV6 =
+      Stream.of(
+              "2001::/23", // IETF protocol assignments, including Teredo
+              "2001:db8::/32", // documentation
+              "2002::/16", // 6to4
+              "3fff::/20") // documentation
+          .map(Block::parse)
+          .toList();
+
+  /** NAT64 well-known prefix, followed by the IPv4 address to reach. */
+  private static final Block NAT64 = Block.parse("64:ff9b::/96");
+
+  /** Returns true when {@code address} is a globally reachable unicast address. */
   static boolean isPublicAddress(InetAddress address) {
-    if (address.isAnyLocalAddress()
-        || address.isLoopbackAddress()
-        || address.isLinkLocalAddress()
-        || address.isSiteLocalAddress()
-        || address.isMulticastAddress()) {
-      return false;
-    }
     byte[] bytes = address.getAddress();
     if (address instanceof Inet4Address) {
-      int first = bytes[0] & 0xff;
-      int second = bytes[1] & 0xff;
-      // 0.0.0.0/8 ("this network") and 100.64.0.0/10 (carrier-grade NAT).
-      return first != 0 && !(first == 100 && (second & 0xc0) == 64);
+      return NON_PUBLIC_IPV4.stream().noneMatch(block -> block.contains(bytes));
     }
-    // fc00::/7 unique local addresses, e.g. the AWS IPv6 metadata endpoint fd00:ec2::254.
-    if ((bytes[0] & 0xfe) == 0xfc) {
-      return false;
-    }
-    // IPv4 embedded in IPv6 (IPv4-compatible ::a.b.c.d and NAT64 64:ff9b::a.b.c.d).
-    if (((Inet6Address) address).isIPv4CompatibleAddress() || isNat64(bytes)) {
+    if (NAT64.contains(bytes)) {
       try {
         return isPublicAddress(InetAddress.getByAddress(Arrays.copyOfRange(bytes, 12, 16)));
       } catch (UnknownHostException e) {
         return false;
       }
     }
-    return true;
+    return GLOBAL_UNICAST_IPV6.contains(bytes)
+        && NON_PUBLIC_IPV6.stream().noneMatch(block -> block.contains(bytes));
   }
 
-  private static boolean isNat64(byte[] bytes) {
-    byte[] prefix = {0x00, 0x64, (byte) 0xff, (byte) 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
-    return Arrays.equals(bytes, 0, 12, prefix, 0, 12);
+  /** A CIDR block, such as {@code 10.0.0.0/8}. */
+  private record Block(byte[] prefix, int length) {
+
+    static Block parse(String cidr) {
+      int slash = cidr.indexOf('/');
+      try {
+        // The prefix is a literal address, so no DNS lookup happens here.
+        byte[] prefix = InetAddress.getByName(cidr.substring(0, slash)).getAddress();
+        return new Block(prefix, Integer.parseInt(cidr.substring(slash + 1)));
+      } catch (UnknownHostException e) {
+        throw new IllegalArgumentException("Invalid CIDR block: " + cidr, e);
+      }
+    }
+
+    boolean contains(byte[] address) {
+      if (address.length != prefix.length) {
+        return false;
+      }
+      int fullBytes = length / 8;
+      if (!Arrays.equals(address, 0, fullBytes, prefix, 0, fullBytes)) {
+        return false;
+      }
+      int remainingBits = length % 8;
+      if (remainingBits == 0) {
+        return true;
+      }
+      int mask = 0xff << (8 - remainingBits) & 0xff;
+      return (address[fullBytes] & mask) == (prefix[fullBytes] & mask);
+    }
   }
 
   /** Thrown when a host resolves to an address that is not allowed. */
