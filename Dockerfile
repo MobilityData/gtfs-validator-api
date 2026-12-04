@@ -61,5 +61,8 @@ COPY --from=build /workspace/target/gtfs-validator-api-*.jar /app/gtfs-validator
 USER spring:spring
 EXPOSE 8080
 
+# Let the heap use 75% of the container memory limit instead of the JVM default
+# of 25%, which is too small for the validator. JAVA_OPTS comes after it, so
+# -Xmx or another -XX:MaxRAMPercentage passed there takes precedence.
 ENV JAVA_OPTS=""
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/gtfs-validator-api.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=75.0 $JAVA_OPTS -jar /app/gtfs-validator-api.jar"]
