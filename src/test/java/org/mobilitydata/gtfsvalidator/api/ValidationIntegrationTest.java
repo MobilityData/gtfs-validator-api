@@ -18,17 +18,13 @@ package org.mobilitydata.gtfsvalidator.api;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,43 +41,8 @@ class ValidationIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
 
-  /**
-   * Builds a minimal valid GTFS feed as an in-memory ZIP. Generating the fixture at runtime keeps
-   * the test self-contained and avoids committing a binary artifact to the repository.
-   */
-  private MockMultipartFile demoFeed() throws Exception {
-    Map<String, String> files = new LinkedHashMap<>();
-    files.put(
-        "agency.txt",
-        "agency_id,agency_name,agency_url,agency_timezone\n"
-            + "1,Demo Transit,https://example.com,America/Toronto\n");
-    files.put(
-        "calendar.txt",
-        "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
-            + "WK,1,1,1,1,1,0,0,20240101,20241231\n");
-    files.put(
-        "routes.txt",
-        "route_id,agency_id,route_short_name,route_long_name,route_type\n"
-            + "R1,1,1,Demo Route,3\n");
-    files.put(
-        "stop_times.txt",
-        "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
-            + "T1,08:00:00,08:00:00,S1,1\n"
-            + "T1,08:10:00,08:10:00,S2,2\n");
-    files.put(
-        "stops.txt",
-        "stop_id,stop_name,stop_lat,stop_lon\nS1,Stop 1,45.5,-73.5\nS2,Stop 2,45.6,-73.6\n");
-    files.put("trips.txt", "route_id,service_id,trip_id\nR1,WK,T1\n");
-
-    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
-      for (Map.Entry<String, String> entry : files.entrySet()) {
-        zip.putNextEntry(new ZipEntry(entry.getKey()));
-        zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
-        zip.closeEntry();
-      }
-    }
-    return new MockMultipartFile("file", "demo-gtfs.zip", "application/zip", buffer.toByteArray());
+  static MockMultipartFile demoFeed() throws Exception {
+    return new MockMultipartFile("file", "demo-gtfs.zip", "application/zip", TestFeeds.demoFeed());
   }
 
   @Test
@@ -91,6 +52,18 @@ class ValidationIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
         .andExpect(jsonPath("$.validatorVersion").isNotEmpty());
+  }
+
+  @Test
+  void corsPreflightIsAllowed() throws Exception {
+    mockMvc
+        .perform(
+            options("/v2/validate-upload")
+                .header(HttpHeaders.ORIGIN, "https://example.org")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://example.org"))
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_MAX_AGE, "3600"));
   }
 
   @Test
@@ -143,6 +116,18 @@ class ValidationIntegrationTest {
                 .accept(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .content("{\"url\":\"ftp://example.org/gtfs.zip\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("invalid_url"));
+  }
+
+  @Test
+  void nonPublicUrlReturns400() throws Exception {
+    mockMvc
+        .perform(
+            post("/v2/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content("{\"url\":\"http://169.254.169.254/latest/meta-data/\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_url"));
   }

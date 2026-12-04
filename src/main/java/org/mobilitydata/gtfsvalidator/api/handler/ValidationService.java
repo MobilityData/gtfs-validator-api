@@ -21,6 +21,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.mobilitydata.gtfsvalidator.input.CountryCode;
 import org.mobilitydata.gtfsvalidator.runner.ValidationRunner;
@@ -46,9 +47,11 @@ public class ValidationService {
   private static final String SYSTEM_ERRORS_REPORT_NAME = "system_errors.json";
 
   private final ValidationRunner runner;
+  private final FeedDownloader feedDownloader;
 
-  public ValidationService(ValidationRunner runner) {
+  public ValidationService(ValidationRunner runner, FeedDownloader feedDownloader) {
     this.runner = runner;
+    this.feedDownloader = feedDownloader;
   }
 
   /** Holder for the rendered validation reports. */
@@ -70,7 +73,17 @@ public class ValidationService {
       throw new ApiException(
           HttpStatus.BAD_REQUEST, "invalid_url", "Feed URL must be an http(s) URL: " + url);
     }
-    return validate(url, countryCode);
+    Path feedFile = null;
+    try {
+      feedFile = Files.createTempFile("gtfs-download-", ".zip");
+      feedDownloader.download(url, feedFile);
+      return validate(feedFile.toUri(), url.toString(), countryCode);
+    } catch (IOException e) {
+      throw new ApiException(
+          HttpStatus.UNPROCESSABLE_CONTENT, "download_failed", "Could not download the feed.", e);
+    } finally {
+      deleteQuietly(feedFile);
+    }
   }
 
   /**
@@ -84,7 +97,7 @@ public class ValidationService {
     try {
       uploadFile = Files.createTempFile("gtfs-upload-", ".zip");
       Files.copy(zipStream, uploadFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-      return validate(uploadFile.toUri(), countryCode);
+      return validate(uploadFile.toUri(), null, countryCode);
     } catch (IOException e) {
       throw new ApiException(
           HttpStatus.UNPROCESSABLE_CONTENT,
@@ -96,7 +109,11 @@ public class ValidationService {
     }
   }
 
-  private Reports validate(URI source, String countryCode) {
+  /**
+   * @param source local file or URL the validator reads the feed from
+   * @param displaySource source shown in the report instead of {@code source}, or {@code null}
+   */
+  private Reports validate(URI source, String displaySource, String countryCode) {
     Path outputDirectory = null;
     try {
       outputDirectory = Files.createTempDirectory("gtfs-validation-");
@@ -104,6 +121,7 @@ public class ValidationService {
       ValidationRunnerConfig.Builder configBuilder =
           ValidationRunnerConfig.builder()
               .setGtfsSource(source)
+              .setOriginalGtfsSource(Optional.ofNullable(displaySource))
               .setOutputDirectory(outputDirectory)
               .setValidationReportFileName(JSON_REPORT_NAME)
               .setHtmlReportFileName(HTML_REPORT_NAME)

@@ -132,6 +132,28 @@ docker run --rm -p 8080:8080 gtfs-validator-api:1.0.0
 
 Pass JVM options via `JAVA_OPTS`, e.g. `-e JAVA_OPTS="-Xmx4g"`.
 
+### Memory
+
+The image sets `-XX:MaxRAMPercentage=75.0`, so the heap can use 75% of the
+container memory limit (the JVM default is 25%). To size it differently, pass
+`-Xmx` or another percentage in `JAVA_OPTS`; it takes precedence over the default.
+
+| Container memory limit | Max heap with the default |
+|------------------------|---------------------------|
+| 1 GiB                  | ~768 MiB                  |
+| 2 GiB                  | ~1.5 GiB                  |
+| 4 GiB                  | ~3 GiB                    |
+
+A validation needs from a few hundred MB to over 1 GB of heap depending on the
+feed, and concurrent validations add up. For reference, 8 concurrent validations
+of a ~3 MB feed (~13k trips) peaked around 1.2 GB of heap and 1.7 GB of RSS, so
+plan for at least 2 GiB when validations run in parallel, and more for large feeds.
+
+Uploaded feeds and the generated reports are written to the temp directory
+(`/tmp`). On platforms where it lives in memory (e.g. Cloud Run), those files
+count against the same memory limit, so leave room for them: raise the limit or
+lower the heap share, e.g. `-e JAVA_OPTS="-XX:MaxRAMPercentage=60.0"`.
+
 To build an image against a validator-core SNAPSHOT, pass the `MAVEN_PROFILES`
 build arg:
 
@@ -316,6 +338,9 @@ Key properties (see `src/main/resources/application.properties`):
 | `spring.servlet.multipart.max-file-size` | `-1` (unlimited) | Max upload size; set a concrete value to cap it. |
 | `gtfs.validator.limits.max-upload-bytes` | _(unset)_ | `maxUploadBytes` advertised in `/metadata`. |
 | `gtfs.validator.limits.max-requests-per-minute` | _(unset)_ | `maxRequestsPerMinute` advertised in `/metadata`. |
+| `gtfs.validator.limits.max-concurrent-validations` | _(unset)_ | Max validations running at the same time; further requests get `429`. Advertised in `/metadata`. Unset means no limit. |
+| `gtfs.validator.limits.retry-after-seconds` | `30` | `Retry-After` value sent with that `429`. |
+| `gtfs.validator.url.allow-private-addresses` | `false` | Let `/validate` download feeds from loopback, private and link-local addresses (including redirects). Keep it off on public deployments; turn it on only to validate feeds hosted on an internal network. |
 
 ## Logging
 
